@@ -1,0 +1,7 @@
+exclude_paths:
+  - tmp
+  - db/migrate/*
+
+detectors:
+  IrresponsibleModule:
+    enabled: false
