@@ -53,7 +53,7 @@ jobs:
       - name: Lint code for consistent style
         run: bin/rubocop -f github
 
-  test:
+  rspec:
     runs-on: ubuntu-latest
 
     # services:
@@ -75,16 +75,53 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Run tests
-        env:
-          RAILS_ENV: test
-          # REDIS_URL: redis://localhost:6379/0
-        run: bin/rails db:test:prepare test test:system
+      - name: Run rspec tests
+        run: |
+          bundle exec rspec
 
-      - name: Keep screenshots from failed system tests
+      - name: Upload coverage artifact
         uses: actions/upload-artifact@v4
-        if: failure()
         with:
-          name: screenshots
-          path: ${{ github.workspace }}/tmp/screenshots
-          if-no-files-found: ignore
+          name: coverage-report
+          path: coverage/
+  coverage_check:
+    needs: rspec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download coverage artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
+      - name: Check SimpleCov coverage
+        run: |
+          COVERAGE=$(jq '.metrics.covered_percent' coverage/coverage.json)
+          echo "Coverage: $COVERAGE"
+          if (( $(echo "$COVERAGE < 100.0" | bc -l) )); then
+            echo "Coverage is less than 100%"
+            echo "===== coverage.json content ====="
+            cat coverage/coverage.json
+            echo "================================="
+            exit 1
+          fi
+      - name: Delete coverage artifact
+        uses: geekyeggo/delete-artifact@v5
+        with:
+          name: coverage-report
+
+  reek:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Run reek
+        run: |
+          bundle exec reek
